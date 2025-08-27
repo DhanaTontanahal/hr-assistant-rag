@@ -82,6 +82,55 @@ class QueryReq(BaseModel):
     use_openai: bool = True
     model: str = "gpt-4o-mini"  # change if you prefer another model
 
+
+# --- add near your existing imports ---
+import asyncio, json, datetime
+from fastapi.responses import StreamingResponse
+from typing import AsyncGenerator
+
+# --- SSE stream ---
+@app.get("/events/stream")
+async def events_stream(userId: str):
+    async def event_gen() -> AsyncGenerator[str, None]:
+        # Initial snapshot
+        snapshot = {
+            "type": "snapshot",
+            "payload": {
+                "announcements": [{"id":"a1","title":"Fire Drill Tomorrow 5 PM","time":"Tomorrow 17:00","severity":"info"}],
+                "policyUpdates": [{"id":"p1","title":"Travel Policy v2.1","page": 10}],
+                "holidays": [{"id":"h1","name":"Ganesh Chaturthi","date":"2025-09-01"}],
+                "requests": [{"id":"r1","kind":"WFH","status":"Approved"}],
+                "approvals": [],
+                "leaveBalance": {"apl": 14, "sl": 8, "cl": 6},
+                "birthdays": [{"id":"b1","name":"Priya K","date":"2025-08-30"}],
+                "outages": []
+            }
+        }
+        yield f"data: {json.dumps(snapshot)}\n\n"
+
+        # Periodic patches (simulate)
+        while True:
+            patch = {
+                "type": "patch",
+                "payload": {"announcements": [{"id":"a1","title":"Fire Drill Tomorrow 5 PM","time": datetime.datetime.now().strftime('%H:%M'),"severity":"info"}]}
+            }
+            yield f"data: {json.dumps(patch)}\n\n"
+            await asyncio.sleep(15)
+
+    return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+# --- attendance endpoint (optimistic) ---
+class ClockReq(BaseModel):
+    userId: str
+    action: str  # "clocked_in" or "clocked_out"
+
+@app.post("/attendance/clock")
+async def attendance_clock(req: ClockReq):
+    # TODO: write to DB/timekeeper
+    return {"ok": True, "status": req.action, "at": datetime.datetime.utcnow().isoformat()}
+
+
+
 # ---- Routes ----
 @app.post("/ingest")
 async def ingest(files: list[UploadFile] = File(...)):
